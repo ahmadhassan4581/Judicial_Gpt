@@ -1,0 +1,129 @@
+name: Security Check
+
+on:
+  push:
+    branches: [ main, develop ]
+  pull_request:
+    branches: [ main, develop ]
+
+jobs:
+  security-scan:
+    runs-on: ubuntu-latest
+    
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v3
+      
+    - name: Check for exposed API keys in code
+      run: |
+        echo "🔍 Scanning for exposed API keys..."
+        
+        # Check for common API key patterns in committed files
+        if grep -r "VITE_GROQ_API_KEY\s*=\s*['\"][^'\"]" . --exclude-dir={node_modules,.git,.github,dist}; then
+          echo "❌ ERROR: Found exposed GROQ API key in code!"
+          exit 1
+        fi
+        
+        if grep -r "VITE_.*_API_KEY\s*=\s*['\"][^'\"]" . --exclude-dir={node_modules,.git,.github,dist}; then
+          echo "❌ ERROR: Found exposed API key in code!"
+          exit 1
+        fi
+        
+        if grep -r "Bearer\s\+[a-zA-Z0-9_-]\{32,\}" . --exclude-dir={node_modules,.git,.github,dist}; then
+          echo "❌ ERROR: Found exposed Bearer token in code!"
+          exit 1
+        fi
+        
+        echo "✅ No exposed API keys found in committed files"
+    
+    - name: Check for .env files in repo
+      run: |
+        echo "🔍 Checking for accidentally committed .env files..."
+        
+        if find . -name ".env" -o -name ".env.local" -o -name ".env.production" | grep -v node_modules; then
+          echo "❌ ERROR: Found .env file in repository!"
+          echo "⚠️  These files should be in .gitignore"
+          exit 1
+        fi
+        
+        echo "✅ No .env files found in repository"
+    
+    - name: Verify .gitignore includes .env files
+      run: |
+        echo "🔍 Verifying .gitignore configuration..."
+        
+        if ! grep -q "^\.env$" .gitignore; then
+          echo "❌ ERROR: .env is not in .gitignore!"
+          exit 1
+        fi
+        
+        if ! grep -q "^\.env\.local$" .gitignore; then
+          echo "❌ ERROR: .env.local is not in .gitignore!"
+          exit 1
+        fi
+        
+        echo "✅ .gitignore properly configured"
+    
+    - name: Check for hardcoded URLs in frontend
+      run: |
+        echo "🔍 Checking for hardcoded API URLs..."
+        
+        # Check for hardcoded API endpoints (excluding serverless functions)
+        if grep -r "https://api\.groq\.com" src/ --exclude-dir={node_modules,.git,dist} | grep -v "// "; then
+          echo "⚠️  WARNING: Found direct Groq API URL in frontend code"
+          echo "ℹ️  All API calls should go through /api/* serverless functions"
+        fi
+        
+        echo "✅ Frontend code check completed"
+    
+    - name: Verify serverless functions exist
+      run: |
+        echo "🔍 Verifying serverless function structure..."
+        
+        if [ ! -d "api" ]; then
+          echo "❌ ERROR: /api directory missing!"
+          exit 1
+        fi
+        
+        required_functions=("groq.js" "ocr.js" "voice-transcription.js" "web-search.js" "pdf-reader.js")
+        
+        for func in "${required_functions[@]}"; do
+          if [ ! -f "api/$func" ]; then
+            echo "⚠️  WARNING: api/$func not found"
+          fi
+        done
+        
+        echo "✅ Serverless function structure verified"
+    
+    - name: Check for VITE_ prefix on sensitive keys
+      run: |
+        echo "🔍 Checking for improperly prefixed environment variables..."
+        
+        # Check if any files reference VITE_GROQ_API_KEY (should not exist anymore)
+        if grep -r "import\.meta\.env\.VITE_GROQ_API_KEY" src/ --exclude-dir={node_modules,.git,dist}; then
+          echo "❌ ERROR: Found reference to VITE_GROQ_API_KEY in code!"
+          echo "ℹ️  API keys should only be in serverless functions, not frontend"
+          exit 1
+        fi
+        
+        if grep -r "import\.meta\.env\.VITE_.*_API_KEY" src/ --exclude-dir={node_modules,.git,dist}; then
+          echo "❌ ERROR: Found reference to VITE_*_API_KEY in code!"
+          echo "ℹ️  API keys should only be in serverless functions"
+          exit 1
+        fi
+        
+        echo "✅ No improperly prefixed API keys found"
+    
+    - name: Security scan summary
+      run: |
+        echo "=================================="
+        echo "✅ Security Scan Complete!"
+        echo "=================================="
+        echo "All security checks passed."
+        echo ""
+        echo "Remember:"
+        echo "- Never commit .env files"
+        echo "- Never prefix sensitive keys with VITE_"
+        echo "- Always use serverless functions for API calls"
+        echo "- Store sensitive keys in Vercel Environment Variables"
+        echo "=================================="
