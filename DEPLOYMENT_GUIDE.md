@@ -4,6 +4,16 @@
 
 This guide ensures your API keys and sensitive data remain secure during deployment to Vercel.
 
+### 🛡️ Security Architecture
+
+Your app now uses a **secure backend proxy** architecture:
+
+- ✅ **Frontend** (`src/services/secureOpenai.js`) → calls `/api/groq-chat` and `/api/groq-stream`
+- ✅ **Backend** (`api/groq-chat.js` & `api/groq-stream.js`) → calls Groq API with server-side key
+- ✅ **API Key** stored as `GROQ_API_KEY` (without `VITE_` prefix) → never exposed to browser
+- ✅ **Rate limiting** and validation built-in
+- ✅ **CSP headers** block unauthorized API calls
+
 ---
 
 ## Prerequisites
@@ -94,11 +104,14 @@ vercel
 
 #### Required Variables:
 
-| Variable Name | Description | Example |
-|--------------|-------------|---------|
-| `VITE_SUPABASE_URL` | Your Supabase project URL | `https://xxxxx.supabase.co` |
-| `VITE_SUPABASE_ANON_KEY` | Supabase anonymous key | `eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...` |
-| `VITE_GROQ_API_KEY` | Groq API key for AI | `gsk_xxxxxxxxxxxxx` |
+| Variable Name | Description | Example | Environment |
+|--------------|-------------|---------|-------------|
+| `VITE_SUPABASE_URL` | Your Supabase project URL | `https://xxxxx.supabase.co` | Production, Preview, Development |
+| `VITE_SUPABASE_ANON_KEY` | Supabase anonymous key | `eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...` | Production, Preview, Development |
+| `GROQ_API_KEY` | **SERVER-ONLY** Groq API key | `gsk_xxxxxxxxxxxxx` | Production, Preview |
+| `ALLOWED_ORIGINS` | Comma-separated allowed domains | `https://your-app.vercel.app` | Production |
+
+⚠️ **CRITICAL**: Do NOT add `VITE_` prefix to `GROQ_API_KEY` - it must remain server-side only!
 
 #### Optional Variables:
 
